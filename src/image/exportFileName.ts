@@ -19,6 +19,7 @@ export function buildExportFileName(
   suffixEnabled: boolean,
   suffix: string,
   mirrorMode: 'none' | 'left' | 'right',
+  verticalMirrorMode: 'none' | 'top' | 'bottom' = 'none',
 ): string {
   const baseName = fileName.replace(/\.png$/i, '') || '图片';
   if (!suffixEnabled) {
@@ -30,8 +31,10 @@ export function buildExportFileName(
     throw new RangeError(error);
   }
 
-  const mirrorSuffix = mirrorMode === 'left'
-    ? '-左侧镜像'
-    : mirrorMode === 'right' ? '-右侧镜像' : '';
+  const horizontalSide = mirrorMode === 'left' ? '左' : mirrorMode === 'right' ? '右' : '';
+  const verticalSide = verticalMirrorMode === 'top' ? '上' : verticalMirrorMode === 'bottom' ? '下' : '';
+  const mirrorSuffix = horizontalSide && verticalSide
+    ? `-${horizontalSide}${verticalSide}角镜像`
+    : horizontalSide || verticalSide ? `-${horizontalSide}${verticalSide}侧镜像` : '';
   return `${baseName}${mirrorSuffix}${suffix}.png`;
 }

@@ -1,5 +1,5 @@
-import { composeHorizontalMirror, symmetricSliceBounds } from '../src/image/mirrorImage.js';
-import type { MirrorMode } from '../src/image/mirrorImage.js';
+import { composeHorizontalMirror, composeMirror, symmetricSliceBounds } from '../src/image/mirrorImage.js';
+import type { MirrorMode, VerticalMirrorMode } from '../src/image/mirrorImage.js';
 
 let passed = 0;
 function equal(actual: unknown, expected: unknown, label: string): void {
@@ -168,4 +168,120 @@ rejects(() => symmetricSliceBounds(size, { ...bounds, right: 135.5 }, 'right'), 
 rejects(() => composeHorizontalMirror({} as CanvasImageSource, { width: NaN, height: 2 }, 'left', canvasRaster(2, 2).target),
   'Invalid image size');
 
-console.log(`Horizontal mirror tests passed: ${passed}`);
+function checkMirror(
+  rows: Pixel[][],
+  horizontal: MirrorMode,
+  vertical: VerticalMirrorMode,
+  expected: Pixel[][],
+  label: string,
+): void {
+  const source = { width: rows[0].length, height: rows.length, pixels: rows.flat() };
+  const before = JSON.stringify(source);
+  const test = canvasRaster(source.width, source.height);
+  const result = composeMirror(source as unknown as CanvasImageSource, source, horizontal, vertical, test.target);
+  equal(result === test.target, true, `${label}: provided target reused`);
+  equal([result.width, result.height], [source.width, source.height], `${label}: dimensions unchanged`);
+  equal(test.raster.pixels, expected.flat(), `${label}: pixel colors and alpha`);
+  equal(JSON.stringify(source), before, `${label}: original retained`);
+  equal(test.drawRegions, [[0, 0, source.width, source.height, 0, 0, source.width, source.height]],
+    `${label}: original decoded only once`);
+
+  const writes = Array<number>(source.width * source.height).fill(0);
+  for (const [x, y, width, height] of test.writeRegions) {
+    for (let row = y; row < y + height; row += 1) {
+      for (let col = x; col < x + width; col += 1) {
+        if (row < 0 || row >= source.height || col < 0 || col >= source.width) {
+          throw new Error(`${label}: write outside image`);
+        }
+        writes[row * source.width + col] += 1;
+      }
+    }
+  }
+  const expectedWrites = rows.flatMap((row, y) => row.map((_, x) => {
+    const mirroredX = horizontal === 'left' ? x > (source.width - 1) / 2
+      : horizontal === 'right' && x < (source.width - 1) / 2;
+    const mirroredY = vertical === 'top' ? y > (source.height - 1) / 2
+      : vertical === 'bottom' && y < (source.height - 1) / 2;
+    return mirroredX || mirroredY ? 1 : 0;
+  }));
+  equal(writes, expectedWrites, `${label}: each destination written once, preserved pixels untouched`);
+}
+
+checkMirror([[red, green], [blue, clear], [yellow, purple], [green, red]], 'none', 'top',
+  [[red, green], [blue, clear], [blue, clear], [red, green]], 'Even height, preserve top');
+checkMirror([[red, green], [blue, clear], [yellow, purple], [green, red]], 'none', 'bottom',
+  [[green, red], [yellow, purple], [yellow, purple], [green, red]], 'Even height, preserve bottom');
+checkMirror([[red, green], [blue, clear], [yellow, purple]], 'none', 'top',
+  [[red, green], [blue, clear], [red, green]], 'Odd height, preserve top and center row');
+checkMirror([[red, green], [blue, clear], [yellow, purple]], 'none', 'bottom',
+  [[yellow, purple], [blue, clear], [yellow, purple]], 'Odd height, preserve bottom and center row');
+
+const fourCorners = [[red, green], [blue, yellow]];
+for (const [horizontal, vertical, corner] of [
+  ['left', 'top', red], ['right', 'top', green], ['left', 'bottom', blue], ['right', 'bottom', yellow],
+] as const) {
+  checkMirror(fourCorners, horizontal, vertical, [[corner, corner], [corner, corner]],
+    `Four-corner mirror from ${vertical}-${horizontal}`);
+}
+checkMirror([[red, green, blue], [yellow, purple, clear], [softEdge, blue, yellow]], 'left', 'bottom',
+  [[softEdge, blue, softEdge], [yellow, purple, yellow], [softEdge, blue, softEdge]],
+  'Odd dimensions mirror center axes while retaining center pixel and bottom-left source');
+
+// Distinct pixels expose incorrect source selection, axis ordering and odd-center handling.
+for (const [width, height] of [[1, 1], [1, 5], [5, 1], [4, 4], [5, 4], [4, 5], [5, 5]]) {
+  const rows = Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x): Pixel =>
+    [(y * width + x) * 7, 255 - (y * width + x) * 5, x * 30, (x + y) % 3 === 0 ? 128 : 255]));
+  for (const horizontal of ['none', 'left', 'right'] as const) {
+    for (const vertical of ['none', 'top', 'bottom'] as const) {
+      const expected = rows.map((row, y) => row.map((_, x) => {
+        const sourceX = horizontal === 'left' ? Math.min(x, width - 1 - x)
+          : horizontal === 'right' ? Math.max(x, width - 1 - x) : x;
+        const sourceY = vertical === 'top' ? Math.min(y, height - 1 - y)
+          : vertical === 'bottom' ? Math.max(y, height - 1 - y) : y;
+        return rows[sourceY][sourceX];
+      }));
+      checkMirror(rows, horizontal, vertical, expected, `${width} × ${height}, ${horizontal}/${vertical}`);
+    }
+  }
+}
+
+const dualSwitchSource: Raster = { width: 2, height: 2, pixels: [softEdge, green, clear, yellow] };
+const dualSwitchTarget = canvasRaster(2, 2);
+for (const [horizontal, vertical, expected] of [
+  ['left', 'top', [softEdge, softEdge, softEdge, softEdge]],
+  ['right', 'bottom', [yellow, yellow, yellow, yellow]],
+  ['left', 'bottom', [clear, clear, clear, clear]],
+  ['none', 'top', [softEdge, green, softEdge, green]],
+  ['right', 'none', [green, green, yellow, yellow]],
+  ['none', 'none', dualSwitchSource.pixels],
+] as const) {
+  composeMirror(dualSwitchSource as unknown as CanvasImageSource, dualSwitchSource,
+    horizontal, vertical, dualSwitchTarget.target);
+  equal(dualSwitchTarget.raster.pixels, expected, `Changing axes to ${horizontal}/${vertical} uses original pixels`);
+}
+
+equal(symmetricSliceBounds(size, bounds, 'top'), { left: 8, right: 136, top: 3, bottom: 27 }, 'Use top inset');
+equal(symmetricSliceBounds(size, bounds, 'bottom'), { left: 8, right: 136, top: 4, bottom: 26 }, 'Use bottom inset');
+equal(bounds, { left: 8, right: 136, top: 3, bottom: 26 }, 'Vertical symmetry does not mutate bounds');
+equal(symmetricSliceBounds({ width: 2, height: 10 }, { left: 1, right: 1, top: 8, bottom: 9 }, 'top'),
+  { left: 1, right: 1, top: 5, bottom: 5 }, 'Thick top inset clamps to even center');
+equal(symmetricSliceBounds({ width: 2, height: 9 }, { left: 1, right: 1, top: 1, bottom: 2 }, 'bottom'),
+  { left: 1, right: 1, top: 4, bottom: 5 }, 'Thick bottom inset preserves odd center');
+equal(symmetricSliceBounds({ width: 2, height: 2 }, { left: 1, right: 1, top: 1, bottom: 1 }, 'top'),
+  { left: 1, right: 1, top: 1, bottom: 1 }, 'Minimum vertical slice dimensions');
+for (const horizontal of ['left', 'right'] as const) {
+  for (const vertical of ['top', 'bottom'] as const) {
+    const horizontalFirst = symmetricSliceBounds(size, symmetricSliceBounds(size, bounds, horizontal), vertical);
+    const verticalFirst = symmetricSliceBounds(size, symmetricSliceBounds(size, bounds, vertical), horizontal);
+    equal(horizontalFirst, verticalFirst, `${horizontal}/${vertical}: axis order does not change slice bounds`);
+    equal(horizontalFirst.left, size.width - horizontalFirst.right, `${horizontal}/${vertical}: equal horizontal insets`);
+    equal(horizontalFirst.top, size.height - horizontalFirst.bottom, `${horizontal}/${vertical}: equal vertical insets`);
+  }
+}
+rejects(() => symmetricSliceBounds({ width: 147, height: 1 }, bounds, 'top'), 'Too short for nine-slice');
+rejects(() => symmetricSliceBounds(size, { ...bounds, bottom: 30 }, 'bottom'), 'Empty bottom source inset');
+rejects(() => symmetricSliceBounds(size, { ...bounds, top: 3.5 }, 'top'), 'Fractional vertical bounds');
+rejects(() => composeMirror({} as CanvasImageSource, { width: 2, height: 0 }, 'none', 'top', canvasRaster(2, 2).target),
+  'Invalid vertical image size');
+
+console.log(`Mirror tests passed: ${passed}`);

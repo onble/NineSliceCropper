@@ -4,7 +4,7 @@ import { createImageViewport } from './editor/imageViewport.js';
 import { setupEditorResize } from './editor/editorResize.js';
 import { calculateNineSliceRegions, composeNineSlice, scaleSliceBounds, validateSliceBounds } from './image/cropNineSlice.js';
 import { createWorkerPngOptimizer, optimizePng } from './image/optimizePng.js';
-import { composeHorizontalMirror, symmetricSliceBounds, type MirrorMode } from './image/mirrorImage.js';
+import { composeMirror, symmetricSliceBounds, type MirrorMode, type VerticalMirrorMode } from './image/mirrorImage.js';
 import { buildExportFileName, validateFileNameSuffix } from './image/exportFileName.js';
 import type { ImageSize, SliceBounds } from './types.js';
 
@@ -114,13 +114,14 @@ app.innerHTML = `
           <p id="bounds-error" class="field-error" aria-live="polite"></p>
           <div class="mirror-settings">
             <div class="mirror-heading">
-              <span id="mirror-label">左右对称修复</span>
+              <span>对称修复</span>
               <button id="mirror-details-button" class="text-button" type="button" aria-expanded="false" aria-controls="mirror-details">详细信息</button>
             </div>
+            <div id="mirror-label" class="mirror-axis-label">左右对称</div>
             <div class="mirror-options" role="radiogroup" aria-labelledby="mirror-label" aria-describedby="mirror-hint">
               <label class="mirror-option">
                 <input type="radio" name="mirror-mode" value="none" checked />
-                <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m5 17 5-6 4 4 3-3 4 5"/><circle cx="16" cy="8" r="1"/></svg>保持原图</span>
+                <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m5 17 5-6 4 4 3-3 4 5"/><circle cx="16" cy="8" r="1"/></svg>不启用</span>
               </label>
               <label class="mirror-option">
                 <input type="radio" name="mirror-mode" value="left" />
@@ -131,14 +132,44 @@ app.innerHTML = `
                 <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 2v20" stroke-dasharray="2 2"/><path d="M15 5h6v14h-6Z" fill="currentColor" fill-opacity=".25"/><path d="M9 5H3v14h6" stroke-dasharray="2 2"/><path d="M16 12H7m3-3-3 3 3 3"/></svg>以右为准</span>
               </label>
             </div>
-            <p id="mirror-hint" class="mirror-hint">选择保留的一侧，将它镜像到另一侧，修复左右不对称。</p>
+            <div id="vertical-mirror-label" class="mirror-axis-label">上下对称</div>
+            <div class="mirror-options" role="radiogroup" aria-labelledby="vertical-mirror-label" aria-describedby="mirror-hint">
+              <label class="mirror-option">
+                <input type="radio" name="vertical-mirror-mode" value="none" checked />
+                <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m5 17 5-6 4 4 3-3 4 5"/><circle cx="16" cy="8" r="1"/></svg>不启用</span>
+              </label>
+              <label class="mirror-option">
+                <input type="radio" name="vertical-mirror-mode" value="top" />
+                <span><svg class="mirror-icon-vertical" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 2v20" stroke-dasharray="2 2"/><path d="M9 5H3v14h6Z" fill="currentColor" fill-opacity=".25"/><path d="M15 5h6v14h-6" stroke-dasharray="2 2"/><path d="M8 12h9m-3-3 3 3-3 3"/></svg>以上为准</span>
+              </label>
+              <label class="mirror-option">
+                <input type="radio" name="vertical-mirror-mode" value="bottom" />
+                <span><svg class="mirror-icon-vertical" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 2v20" stroke-dasharray="2 2"/><path d="M15 5h6v14h-6Z" fill="currentColor" fill-opacity=".25"/><path d="M9 5H3v14h6" stroke-dasharray="2 2"/><path d="M16 12H7m3-3-3 3 3 3"/></svg>以下为准</span>
+              </label>
+            </div>
+            <p id="mirror-summary" class="mirror-summary" role="status">保持原图</p>
+            <p id="mirror-hint" class="mirror-hint">两个方向可独立选择，同时启用即可四角对称。例如「以左为准」＋「以下为准」保留左下角。</p>
             <div id="mirror-details" class="mirror-details" hidden>
-              <p><strong>保持原图：</strong>使用原图像素，不进行镜像。</p>
-              <p><strong>以左为准：</strong>保留左半边，沿图片竖直中线水平翻转并覆盖右半边。</p>
-              <p><strong>以右为准：</strong>保留右半边，沿图片竖直中线水平翻转并覆盖左半边。</p>
-              <p><strong>镜像标准：</strong>对称位置的像素逐一复制，包含颜色和透明度；图片尺寸不变。宽度为奇数时，最中间一列保持原样。</p>
-              <p><strong>切片边界：</strong>开启镜像时，以所选一侧的保留宽度同步另一侧（最多为原图宽度的一半，向下取整），之后左右切片线联动，上下边界不变。先镜像，再裁剪，预览与导出同步生效。</p>
-              <p>切回“保持原图”会恢复原图像素，但保留当前切片边界；顶部“重置”可同时恢复初始边界和原图。</p>
+              <p><strong>左右对称：</strong>以左或右半边为准，沿图片竖直中线镜像到另一半。</p>
+              <p><strong>上下对称：</strong>以上或下半边为准，沿图片水平中线镜像到另一半。</p>
+              <p><strong>四角对称：</strong>同时启用两个方向，以它们交汇的角为准。例如「以左为准」＋「以下为准」保留左下角，将它镜像到其余三角；四种角都可以选择。</p>
+              <p><strong>镜像标准：</strong>逐像素复制颜色和透明度，图片尺寸不变。奇数宽度的中心列不参与左右翻转，奇数高度的中心行不参与上下翻转；另一方向的镜像仍会作用于它们。</p>
+              <p><strong>切片边界：</strong>以所选一侧的边距同步另一侧，最多为该方向尺寸的一半（向下取整）。启用的方向切片线联动，预览、导出和 Cocos 边距同步生效。</p>
+              <p>两个方向都选“不启用”会恢复原图像素，保留当前切片边界；顶部“重置”同时恢复初始边界和原图。</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel border-panel" aria-labelledby="border-heading">
+          <p class="section-label">预览显示</p>
+          <h2 id="border-heading">图片边缘线</h2>
+          <div class="border-settings">
+            <label for="border-color">颜色</label>
+            <input id="border-color" type="color" value="#ff3b3b" />
+            <label for="border-opacity">透明度</label>
+            <div class="border-opacity-control">
+              <input id="border-opacity" type="range" min="0" max="100" step="1" value="50" />
+              <output id="border-opacity-value" for="border-opacity">50%</output>
             </div>
           </div>
         </section>
@@ -215,9 +246,14 @@ const outputSize = byId<HTMLDivElement>('output-size');
 const boundsError = byId<HTMLParagraphElement>('bounds-error');
 const exportDetail = byId<HTMLParagraphElement>('export-detail');
 const mirrorOptions = [...document.querySelectorAll<HTMLInputElement>('input[name="mirror-mode"]')];
+const verticalMirrorOptions = [...document.querySelectorAll<HTMLInputElement>('input[name="vertical-mirror-mode"]')];
 const mirrorDetailsButton = byId<HTMLButtonElement>('mirror-details-button');
 const mirrorDetails = byId<HTMLDivElement>('mirror-details');
 const mirrorHint = byId<HTMLParagraphElement>('mirror-hint');
+const mirrorSummary = byId<HTMLParagraphElement>('mirror-summary');
+const borderColor = byId<HTMLInputElement>('border-color');
+const borderOpacity = byId<HTMLInputElement>('border-opacity');
+const borderOpacityValue = byId<HTMLOutputElement>('border-opacity-value');
 const suffixEnabled = byId<HTMLInputElement>('suffix-enabled');
 const suffixField = byId<HTMLDivElement>('suffix-field');
 const suffixInput = byId<HTMLInputElement>('filename-suffix');
@@ -252,6 +288,7 @@ let loaded: LoadedImage | null = null;
 let bounds: SliceBounds | null = null;
 let resetBounds: SliceBounds | null = null;
 let mirrorMode: MirrorMode = 'none';
+let verticalMirrorMode: VerticalMirrorMode = 'none';
 let drag: DragState | null = null;
 let inputIsValid = true;
 let suffixIsValid = true;
@@ -304,6 +341,41 @@ function validateSuffix(): boolean {
 }
 
 const suffixStorageKey = 'nine-slice-cropper.export-suffix.v1';
+const borderStorageKey = 'nine-slice-cropper.preview-border.v1';
+
+function updatePreviewBorder(): void {
+  const color = borderColor.value;
+  const opacity = clampInteger(borderOpacity.valueAsNumber, 0, 100);
+  const red = Number.parseInt(color.slice(1, 3), 16);
+  const green = Number.parseInt(color.slice(3, 5), 16);
+  const blue = Number.parseInt(color.slice(5, 7), 16);
+  document.documentElement.style.setProperty('--preview-border-color', `rgba(${red}, ${green}, ${blue}, ${opacity / 100})`);
+  borderOpacityValue.value = `${opacity}%`;
+  borderOpacity.setAttribute('aria-valuetext', `${opacity}%`);
+}
+
+function saveBorderPreferences(): void {
+  try {
+    localStorage.setItem(borderStorageKey, JSON.stringify({ color: borderColor.value, opacity: borderOpacity.valueAsNumber }));
+  } catch {
+    // Keep the preview controls usable when browser storage is unavailable.
+  }
+}
+
+function restoreBorderPreferences(): void {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(borderStorageKey) ?? 'null');
+    if (saved && typeof saved === 'object') {
+      if ('color' in saved && typeof saved.color === 'string' && /^#[0-9a-f]{6}$/i.test(saved.color)) borderColor.value = saved.color;
+      if ('opacity' in saved && typeof saved.opacity === 'number' && Number.isFinite(saved.opacity)) {
+        borderOpacity.value = String(clampInteger(saved.opacity, 0, 100));
+      }
+    }
+  } catch {
+    // Missing or malformed preferences fall back to the defaults.
+  }
+  updatePreviewBorder();
+}
 
 function saveSuffixPreferences(): void {
   try {
@@ -348,6 +420,12 @@ function boundRange(key: BoundKey): { minimum: number; maximum: number } {
   if (mirrorMode !== 'none' && key === 'right') {
     return { minimum: Math.ceil(loaded.size.width / 2), maximum: loaded.size.width - 1 };
   }
+  if (verticalMirrorMode !== 'none' && key === 'top') {
+    return { minimum: 1, maximum: Math.floor(loaded.size.height / 2) };
+  }
+  if (verticalMirrorMode !== 'none' && key === 'bottom') {
+    return { minimum: Math.ceil(loaded.size.height / 2), maximum: loaded.size.height - 1 };
+  }
   return {
     minimum: key === 'right' ? bounds.left : key === 'bottom' ? bounds.top : 1,
     maximum: key === 'left' ? bounds.right : key === 'top' ? bounds.bottom
@@ -359,7 +437,8 @@ function changeBound(key: BoundKey, value: number): void {
   if (!loaded || !bounds) return;
   const { minimum, maximum } = boundRange(key);
   bounds = { ...bounds, [key]: clampInteger(value, minimum, maximum) };
-  if (mirrorMode !== 'none' && (key === 'left' || key === 'right')) {
+  const linked = key === 'left' || key === 'right' ? mirrorMode !== 'none' : verticalMirrorMode !== 'none';
+  if (linked) {
     bounds = symmetricSliceBounds(loaded.size, bounds, key);
   }
   render();
@@ -405,7 +484,7 @@ function updateDerived(): void {
   byId('cocos-right').textContent = String(loaded.size.width - bounds.right);
   byId('cocos-top').textContent = String(bounds.top);
   byId('cocos-bottom').textContent = String(loaded.size.height - bounds.bottom);
-  composeNineSlice(mirrorMode === 'none' ? loaded.element : editorCanvas, loaded.size, bounds, outputCanvas);
+  composeNineSlice(hasMirror() ? editorCanvas : loaded.element, loaded.size, bounds, outputCanvas);
   previewEmpty.hidden = true;
   previewWrap.hidden = false;
 }
@@ -450,6 +529,20 @@ function validateDraft(changedKey: BoundKey): void {
         throw new RangeError('请先修正左右切片线，镜像模式下左右保留宽度必须相同。');
       }
     }
+    if (verticalMirrorMode !== 'none') {
+      if (changedKey === 'top' || changedKey === 'bottom') {
+        const inset = changedKey === 'top' ? draft.top : loaded.size.height - draft.bottom;
+        const maximum = Math.floor(loaded.size.height / 2);
+        if (inset < 1 || inset > maximum) {
+          throw new RangeError(`镜像模式下，上下保留高度必须在 1 到 ${maximum} 像素之间。`);
+        }
+        draft.top = inset;
+        draft.bottom = loaded.size.height - inset;
+      }
+      if (draft.top !== loaded.size.height - draft.bottom) {
+        throw new RangeError('请先修正上下切片线，镜像模式下上下保留高度必须相同。');
+      }
+    }
     validateSliceBounds(loaded.size, draft);
     bounds = draft;
     inputIsValid = true;
@@ -458,6 +551,10 @@ function validateDraft(changedKey: BoundKey): void {
     if (mirrorMode !== 'none') {
       inputs.left.value = String(bounds.left);
       inputs.right.value = String(bounds.right);
+    }
+    if (verticalMirrorMode !== 'none') {
+      inputs.top.value = String(bounds.top);
+      inputs.bottom.value = String(bounds.bottom);
     }
     render(false);
   } catch (error) {
@@ -469,12 +566,27 @@ function validateDraft(changedKey: BoundKey): void {
   }
 }
 
+function hasMirror(): boolean {
+  return mirrorMode !== 'none' || verticalMirrorMode !== 'none';
+}
+
 function drawSource(): void {
-  mirrorHint.textContent = mirrorMode === 'none'
-    ? '选择保留的一侧，将它镜像到另一侧，修复左右不对称。'
-    : `保留${mirrorMode === 'left' ? '左' : '右'}半边并镜像到另一半；左右切片线联动，预览和导出同步生效。`;
+  const horizontalSide = mirrorMode === 'left' ? '左' : '右';
+  const verticalSide = verticalMirrorMode === 'top' ? '上' : '下';
+  if (mirrorMode !== 'none' && verticalMirrorMode !== 'none') {
+    mirrorSummary.textContent = `四角对称 · 以${horizontalSide}${verticalSide}角为准`;
+    mirrorHint.textContent = `保留原图${horizontalSide}${verticalSide}角并镜像到其余三角；左右、上下切片线分别联动，预览和导出同步生效。`;
+  } else if (hasMirror()) {
+    const horizontal = mirrorMode !== 'none';
+    mirrorSummary.textContent = `${horizontal ? '左右' : '上下'}对称 · 以${horizontal ? horizontalSide : verticalSide}为准`;
+    mirrorHint.textContent = `保留${horizontal ? horizontalSide : verticalSide}半边并镜像到另一半；${horizontal ? '左右' : '上下'}切片线联动。再启用${horizontal ? '上下' : '左右'}对称即可实现四角对称。`;
+  } else {
+    mirrorSummary.textContent = '保持原图';
+    mirrorHint.textContent = '两个方向可独立选择，同时启用即可四角对称。例如「以左为准」＋「以下为准」保留左下角。';
+  }
+  mirrorSummary.classList.toggle('is-active', hasMirror());
   if (!loaded) return;
-  composeHorizontalMirror(loaded.element, loaded.size, mirrorMode, editorCanvas);
+  composeMirror(loaded.element, loaded.size, mirrorMode, verticalMirrorMode, editorCanvas);
 }
 
 async function decodePng(file: File): Promise<LoadedImage> {
@@ -534,6 +646,7 @@ async function loadFile(file: File): Promise<void> {
         ? scaleSliceBounds(loaded.size, next.size, bounds)
         : defaultBounds(next.size);
       if (mirrorMode !== 'none') nextBounds = symmetricSliceBounds(next.size, nextBounds, mirrorMode);
+      if (verticalMirrorMode !== 'none') nextBounds = symmetricSliceBounds(next.size, nextBounds, verticalMirrorMode);
       composeNineSlice(next.element, next.size, nextBounds);
     }
     if (requestId !== loadRequestId) {
@@ -661,10 +774,16 @@ mirrorDetailsButton.addEventListener('click', () => {
   mirrorDetailsButton.textContent = mirrorDetails.hidden ? '详细信息' : '收起信息';
 });
 
-for (const option of mirrorOptions) option.addEventListener('change', () => {
+for (const option of [...mirrorOptions, ...verticalMirrorOptions]) option.addEventListener('change', () => {
   if (!option.checked) return;
-  mirrorMode = option.value as MirrorMode;
-  if (loaded && bounds && mirrorMode !== 'none') bounds = symmetricSliceBounds(loaded.size, bounds, mirrorMode);
+  stopGuideDrag();
+  if (option.name === 'mirror-mode') {
+    mirrorMode = option.value as MirrorMode;
+    if (loaded && bounds && mirrorMode !== 'none') bounds = symmetricSliceBounds(loaded.size, bounds, mirrorMode);
+  } else {
+    verticalMirrorMode = option.value as VerticalMirrorMode;
+    if (loaded && bounds && verticalMirrorMode !== 'none') bounds = symmetricSliceBounds(loaded.size, bounds, verticalMirrorMode);
+  }
   drawSource();
   if (!loaded) {
     setStatus('镜像模式已选择，上传图片后自动应用。');
@@ -675,9 +794,14 @@ for (const option of mirrorOptions) option.addEventListener('change', () => {
     return;
   }
   render();
-  setStatus(mirrorMode === 'none'
-    ? '已恢复原图像素。'
-    : `已以${mirrorMode === 'left' ? '左' : '右'}侧为准修复左右对称，切片边距已同步。`, 'success');
+  setStatus(hasMirror()
+    ? `已应用${mirrorSummary.textContent}，切片边距已同步。`
+    : '已恢复原图像素。', 'success');
+});
+
+for (const control of [borderColor, borderOpacity]) control.addEventListener('input', () => {
+  updatePreviewBorder();
+  saveBorderPreferences();
 });
 
 suffixInput.addEventListener('input', () => {
@@ -734,16 +858,19 @@ window.addEventListener('dragover', (event) => event.preventDefault());
 window.addEventListener('drop', (event) => event.preventDefault());
 
 resetButton.addEventListener('click', () => {
+  stopGuideDrag();
   editorViewport.reset();
   previewViewport.reset();
+  mirrorMode = 'none';
+  verticalMirrorMode = 'none';
+  for (const option of mirrorOptions) option.checked = option.value === mirrorMode;
+  for (const option of verticalMirrorOptions) option.checked = option.value === verticalMirrorMode;
+  drawSource();
   if (!resetBounds) {
-    setStatus('这张图片太小，无法进行九宫格裁剪。', 'error');
+    setStatus('镜像设置已重置；这张图片太小，无法进行九宫格裁剪。');
     return;
   }
   bounds = { ...resetBounds };
-  mirrorMode = 'none';
-  for (const option of mirrorOptions) option.checked = option.value === mirrorMode;
-  drawSource();
   render();
   setStatus('切片边界和镜像设置已重置。', 'success');
 });
@@ -813,10 +940,10 @@ exportButton.addEventListener('click', async () => {
   exportAbortController?.abort();
   exportAbortController = controller;
   const snapshot = {
-    element: mirrorMode === 'none' ? loaded.element : editorCanvas,
+    element: hasMirror() ? editorCanvas : loaded.element,
     size: { ...loaded.size },
     bounds: { ...bounds },
-    fileName: buildExportFileName(loaded.fileName, suffixEnabled.checked, suffixInput.value, mirrorMode),
+    fileName: buildExportFileName(loaded.fileName, suffixEnabled.checked, suffixInput.value, mirrorMode, verticalMirrorMode),
   };
 
   exporting = true;
@@ -869,3 +996,4 @@ window.addEventListener('beforeunload', () => {
 });
 
 restoreSuffixPreferences();
+restoreBorderPreferences();
