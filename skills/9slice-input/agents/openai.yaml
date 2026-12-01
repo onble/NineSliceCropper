@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cocos 九宫格裁剪"
+  short_description: "从单张或成批游戏 UI 图片导出九宫格纹理、Cocos 边距与拉伸报告"
+  default_prompt: "使用 $9slice-input 处理这些游戏 UI 图片，导出 Cocos 九宫格素材和参数。"

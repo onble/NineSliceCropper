@@ -1,5 +1,5 @@
 import type { ImageSize, SliceBounds } from '../types.js';
-import { validateSliceBounds } from './cropNineSlice.js';
+import { validateSliceBounds } from './cropNineSlice.ts';
 
 /** The side to preserve when making an image horizontally symmetrical. */
 export type MirrorMode = 'none' | 'left' | 'right';

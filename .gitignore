@@ -3,3 +3,5 @@ dist/
 .test-dist/
 .npm-cache/
 *.local
+__pycache__/
+.venv/

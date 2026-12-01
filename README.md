@@ -2,6 +2,42 @@
 
 一个完全在浏览器本地运行的九宫格 PNG 裁剪工具。它会删除可拉伸的中间区域，将四个角重新拼接成更小的 PNG，并完整保留透明通道。
 
+## 让 AI 处理游戏 UI
+
+公开技能是 [9slice-input](skills/9slice-input/SKILL.md)。在支持视觉的 Codex 中调用：
+
+~~~text
+用 $9slice-input 处理这三张按钮图，给我 Cocos 素材和拉伸报告。
+用 $9slice-input 处理 panel.png，should-check=false。
+~~~
+
+AI 会看原图选线、判断是否镜像，并对每个适合的素材导出同名 PNG 和 `.9slice.json`。左右上下边距在 JSON 的 `cocos.insetLeft`、`insetRight`、`insetTop`、`insetBottom` 中。导入 Cocos 时使用完整纹理，保持透明边，在 SpriteFrame 设置这四个像素边距，将 Sprite 类型设为 SLICED。原图切线可在 `requestedBounds` 查到，镜像后的有效切线在 `effectiveBounds`。
+
+默认对一批已导出文件做一次 2 倍拉伸拼图及逐图评价。其他自动化只需要素材时显式传 `should-check=false`。结果按原输入顺序记录到 `result.json`，同名文件分目录保存。报告对应 Creator 3.8.8、独立未裁边纹理、线性过滤和标准 UI 材质。中心宽高为 0 时从相邻像素线性采样。[Cocos Sprite 渲染模式](https://docs.cocos.com/creator/3.8/manual/en/ui-system/components/editor/sprite.html#rendering-modes)
+
+### 运行与注册
+
+AI 工具需要 Node.js 22.18+、Python 3.10+ 和 Pillow；批量检查用到 NumPy。可在项目虚拟环境中运行 `python -m pip install -r scripts/requirements.txt`，也可设置 `NINESLICE_PYTHON` 指定解释器。工具会探测项目虚拟环境、系统 Python 与本机 Codex 捆绑的 Python。网页仍可单独使用。
+
+输入使用原始 PNG。16 位真彩色 PNG 若使用单一透明色键（tRNS），命令会提示先转存为带独立 alpha 通道的 RGBA PNG，避免两个近似颜色被错误地一起抠掉。
+
+在 Windows PowerShell 中从本仓库根目录执行以下命令，可将唯一公开入口链接到个人技能目录。链接指向当前工作副本，因此项目脚本和 Skill 会一起更新。
+
+~~~powershell
+$skillsPath = Join-Path $env:USERPROFILE '.agents/skills'
+New-Item -ItemType Directory -Force -Path $skillsPath | Out-Null
+New-Item -ItemType Junction -Path (Join-Path $skillsPath '9slice-input') -Target (Resolve-Path 'skills/9slice-input')
+~~~
+
+打开新会话即可调用技能。也可以从仓库直接运行单图工具（输出目录须为新目录）：
+
+~~~text
+node skills/9slice-input/run.mjs preview --input button.png --bounds 12 88 8 32 --output-dir out/preview
+node skills/9slice-input/run.mjs export --input button.png --bounds 12 88 8 32 --horizontal left --output-dir out/asset
+~~~
+
+用 `npm test` 运行网页与批次逻辑回归，用安装了上述依赖的 Python 运行 `python -m unittest discover -s tests -p "test_*.py"` 运行 PNG 导出、Cocos 采样和拼图检查。
+
 ## 本地运行
 
 ```bash
