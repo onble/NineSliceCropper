@@ -43,9 +43,9 @@ def read_png(path):
         return source.convert("RGBA")
 
 
-def slice_plan(image, bounds, horizontal, vertical):
+def slice_plan(image, bounds, horizontal, vertical, center_size):
     spec = {"size": {"width": image.width, "height": image.height}, "bounds": bounds,
-            "horizontal": horizontal, "vertical": vertical}
+            "horizontal": horizontal, "vertical": vertical, "centerSize": center_size}
     try:
         run = subprocess.run(
             ["node", str(GEOMETRY)], input=json.dumps(spec), capture_output=True,
@@ -105,7 +105,8 @@ def process(args):
     original = args.input
     image = read_png(original)
     requested = dict(zip(("left", "right", "top", "bottom"), args.bounds))
-    plan = slice_plan(image, requested, args.horizontal, args.vertical)
+    center_size = dict(zip(("width", "height"), args.center_size))
+    plan = slice_plan(image, requested, args.horizontal, args.vertical, center_size)
     bounds = plan["effectiveBounds"]
     mirror(image, args.horizontal, args.vertical)
     texture = compose(image, plan)
@@ -123,7 +124,8 @@ def process(args):
             names = {"png": original.stem + ".png", "config": original.stem + ".9slice.json"}
             texture.save(stage / names["png"], optimize=True)
             config = {
-                "schemaVersion": 1,
+                "schemaVersion": 2,
+                "centerSize": center_size,
                 "source": {"file": original.name, "width": image.width, "height": image.height},
                 "requestedBounds": requested,
                 "effectiveBounds": bounds,
@@ -153,6 +155,8 @@ def main():
                         help="Horizontal mirror source side")
     parser.add_argument("--vertical", choices=("none", "top", "bottom"), default="none",
                         help="Vertical mirror source side")
+    parser.add_argument("--center-size", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"), default=(2, 2),
+                        help="Retained stretchable center size in source pixels, at least 2 on each axis")
     args = parser.parse_args()
     try:
         print(json.dumps(process(args)))

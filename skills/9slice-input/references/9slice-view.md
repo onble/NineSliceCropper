@@ -1,11 +1,11 @@
 # 选择源图切线
 
-用左上角为原点的原图整数像素坐标填写 L、R、T、B。约束为 0 < L ≤ R < 宽，0 < T ≤ B < 高。R 为右切线的 x，B 为下切线的 y。比如 200 px 宽的按钮需留 22 px 右边，R 填 178。
+以原图左上角为原点，用整数像素坐标填写 L、R、T、B。R、B 是右、下切线的坐标，例如 200 px 宽的按钮预留右边 22 px，R 填 178。每侧固定边至少为 1 px，R − L 至少等于本图中心宽，B − T 至少等于本图中心高。默认宽、高各为 2 px。
 
 让圆角、外发光、阴影以及所在角独有的小装饰留在固定角内；把切线放在拼接后像素颜色和透明度相近的位置。如果图片被看图工具缩小，换算回源像素；必要时查看原尺寸局部再取值。
 
 ~~~text
-node RUN preview --input SOURCE --output-dir PREVIEW_DIR --bounds L R T B
+node RUN preview --input SOURCE --output-dir PREVIEW_DIR --bounds L R T B --center-size W H
 ~~~
 
-输出 `guides`（两组切线）和 `candidate`（未镜像的拼接纹理）的绝对路径，连同 L、R、T、B 交给对称判断。线明显压到应保留的细节时，可在新的预览子目录修正该处。
+W、H 是该图应保留的中心宽、高，采用默认值时可省略整个 `--center-size W H`。工具从每对切线内侧各取一半像素，奇数多出的一列或一行从左、上取。将 `guides`、`candidate`、四条切线和中心尺寸交给对称判断；切线压住固定细节时在新的预览目录重新选线。

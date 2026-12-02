@@ -9,11 +9,14 @@
 ~~~text
 用 $9slice-input 处理这三张按钮图，给我 Cocos 素材和拉伸报告。
 用 $9slice-input 处理 panel.png，should-check=false。
+用 $9slice-input 处理这批素材，金色面板中心保留 6 × 4，其余默认。
 ~~~
 
 AI 会看原图选线、判断是否镜像，并对每个适合的素材导出同名 PNG 和 `.9slice.json`。左右上下边距在 JSON 的 `cocos.insetLeft`、`insetRight`、`insetTop`、`insetBottom` 中。导入 Cocos 时使用完整纹理，保持透明边，在 SpriteFrame 设置这四个像素边距，将 Sprite 类型设为 SLICED。原图切线可在 `requestedBounds` 查到，镜像后的有效切线在 `effectiveBounds`。
 
-默认对一批已导出文件做一次 2 倍拉伸拼图及逐图评价。其他自动化只需要素材时显式传 `should-check=false`。结果按原输入顺序记录到 `result.json`，同名文件分目录保存。报告对应 Creator 3.8.8、独立未裁边纹理、线性过滤和标准 UI 材质。中心宽高为 0 时从相邻像素线性采样。[Cocos Sprite 渲染模式](https://docs.cocos.com/creator/3.8/manual/en/ui-system/components/editor/sprite.html#rendering-modes)
+Skill 为每张素材默认保留 2 × 2 px 的可拉伸中心，预览与导出均支持逐图传入 `--center-size 宽 高`，每个值至少为 2。新版配置中的 `centerSize` 可与 PNG 宽高减去固定边距的结果核对。旧版零中心资源可继续读取，需要保留中心像素时请从原图重导。
+
+默认对一批已导出文件做一次 2 倍拉伸拼图及逐图评价。其他自动化只需要素材时显式传 `should-check=false`。结果按原输入顺序记录到 `result.json`，同名文件分目录保存。报告对应 Creator 3.8.8、独立未裁边纹理、线性过滤和标准 UI 材质。[Cocos Sprite 渲染模式](https://docs.cocos.com/creator/3.8/manual/en/ui-system/components/editor/sprite.html#rendering-modes)
 
 ### 运行与注册
 
